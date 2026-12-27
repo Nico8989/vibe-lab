@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  /* ============ 皮肤 (CSS):决定页面长什么样 ============ */
+  :root {
+    --tomato: #D9482F;       /* 页面底色:番茄红 */
+    --tomato-dark: #B0331C;  /* 深一点的番茄红 */
+    --cream: #FBEFD9;        /* 表盘和文字:奶油白 */
+    --ink: #22301E;          /* 深绿墨色:表盘上的字和按钮 */
+    --leaf: #3C7A4A;         /* 叶子绿:进度环 */
+    --butter: #F3C653;       /* 黄油色:焦点框和小圆点 */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 20px;
+    background: var(--tomato);
+    color: var(--cream);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  }
+  .stage {
+    width: min(440px, 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+  }
+  .modes {
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.16);
+  }
+  .mode {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    border: 0;
+    border-radius: 999px;
+    padding: 8px 14px;
+    background: transparent;
+    color: var(--cream);
+    font: inherit;
+    font-size: 14px;
+    opacity: 0.82;
+    cursor: pointer;
+  }
+  .mode small { font-size: 12px; }
+  .mode:hover { opacity: 1; }
+  .mode.is-active {
+    background: var(--cream);
+    color: var(--tomato-dark);
+    font-weight: 700;
+    opacity: 1;
+  }
+  .dial {
+    width: min(78vw, 400px);
+    height: auto;
+    display: block;
+  }
+  .plate { fill: var(--cream); stroke: rgba(34, 48, 30, 0.15); stroke-width: 1.5; }
+  #ticks line { stroke: var(--ink); stroke-width: 2; opacity: 0.2; stroke-linecap: round; }
+  #ticks line.major { opacity: 0.55; stroke-width: 2.5; }
+  .ring-track { fill: none; stroke: rgba(34, 48, 30, 0.1); stroke-width: 10; }
+  .ring-fill {
+    fill: none;
+    stroke: var(--leaf);
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear;
+  }
+  .token circle { fill: var(--tomato); stroke: var(--tomato-dark); stroke-width: 1.5; }
+  .token path { fill: var(--leaf); }
+  .time {
+    font-size: 58px;
+    font-weight: 700;
+    fill: var(--ink);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+  .status { font-size: 14px; fill: rgba(34, 48, 30, 0.65); }
+  .controls { display: flex; align-items: center; gap: 12px; }
+  .controls button { font: inherit; border-radius: 999px; cursor: pointer; }
+  .ghost {
+    padding: 12px 20px;
+    border: 1.5px solid rgba(251, 239, 217, 0.55);
+    background: transparent;
+    color: var(--cream);
+    font-size: 14px;
+  }
+  .ghost:hover { background: rgba(251, 239, 217, 0.12); }
+  .primary {
+    padding: 14px 46px;
+    border: 0;
+    background: var(--ink);
+    color: var(--cream);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .primary:hover { background: #1A2A17; }
+  .primary:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid var(--butter); outline-offset: 3px; }
+  .harvest {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 16px;
+    font-size: 13px;
+    color: rgba(251, 239, 217, 0.85);
+  }
+  .dots { display: inline-flex; gap: 5px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--butter); display: inline-block; }
+  .hint { margin: -10px 0 0; font-size: 12px; color: rgba(251, 239, 217, 0.55); }
+  @media (prefers-reduced-motion: reduce) {
+    .ring-fill { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <!-- ============ 骨架 (HTML):页面上有哪些东西 ============ -->
+  <main class="stage">
+    <h1 class="title">番茄钟</h1>
+
+    <nav class="modes" aria-label="计时模式">
+      <button class="mode is-active" data-mode="focus">专注<small>25 分钟</small></button>
+      <button class="mode" data-mode="short">小憩<small>5 分钟</small></button>
+      <button class="mode" data-mode="long">长休<small>15 分钟</small></button>
+    </nav>
+
+    <svg class="dial" viewBox="0 0 360 360" role="img" aria-label="番茄钟表盘">
+      <circle class="plate" cx="180" cy="180" r="170" />
+      <g id="ticks"></g>
+      <circle class="ring-track" cx="180" cy="180" r="124" />
+      <circle class="ring-fill" id="ringFill" cx="180" cy="180" r="124" transform="rotate(-90 180 180)" />
+      <g id="token" class="token" transform="translate(180 56)">
+        <circle cx="0" cy="0" r="11" />
+        <path d="M-7 -9 Q -2 -16 0 -10 Q 2 -16 7 -9 Q 0 -6 -7 -9 Z" />
+      </g>
+      <text class="time" id="time" x="180" y="170" text-anchor="middle" dominant-baseline="central">25:00</text>
+      <text class="status" id="status" x="180" y="222" text-anchor="middle" aria-live="polite">准备好了就开始</text>
+    </svg>
+
+    <div class="controls">
+      <button class="ghost" id="resetBtn">重置</button>
+      <button class="primary" id="startBtn">开始</button>
+      <button class="ghost" id="skipBtn">跳过</button>
+    </div>
+
+    <p class="harvest">
+      <span id="harvestText">这次学习已收获 0 颗番茄</span>
+      <span id="dots" class="dots"></span>
+    </p>
+    <p class="hint">按空格键也可以开始 / 暂停</p>
+  </main>
+
+<script>
+  /* ============ 大脑 (JS):决定页面怎么动 ============ */
+
+  // ---- 1. 配置:三种模式的时长(分钟) ----
+  const MODES = {
+    focus: { name: "专注", minutes: 25 },
+    short: { name: "小憩", minutes: 5 },
+    long:  { name: "长休", minutes: 15 },
+  };
+
+  // ---- 2. 状态 ----
+  let mode = "focus";                     // 当前模式
+  let total = MODES[mode].minutes * 60;   // 这一轮总共多少秒
+  let remaining = total;                  // 还剩多少秒
+  let endAt = 0;                          // 结束的时刻(毫秒时间戳)
+  let ticker = null;                      // 定时器
+  let running = false;                    // 是否正在走
+  let completed = 0;                      // 这次学习已完成的番茄数
+  let statusText = "准备好了就开始";
+
+  // ---- 3. 找到页面上的元素 ----
+  const $ = (id) => document.getElementById(id);
+  const timeEl = $("time"), statusEl = $("status"), ringFill = $("ringFill");
+  const token = $("token"), startBtn = $("startBtn"), resetBtn = $("resetBtn");
+  const skipBtn = $("skipBtn"), ticksEl = $("ticks"), harvestText = $("harvestText");
+  const dotsEl = $("dots");
+  const modeBtns = document.querySelectorAll(".mode");
+
+  const R = 124;                 // 进度环半径(和 SVG 里的 r 一致)
+  const CIRC = 2 * Math.PI * R;  // 圆环周长
+
+  // ---- 4. 生成表盘上的 60 个刻度 ----
+  for (let i = 0; i < 60; i++) {
+    const angle = ((i * 6 - 90) * Math.PI) / 180;  // 每格 6°,从正上方开始
+    const major = i % 5 === 0;                      // 每 5 格一个长刻度
+    const r1 = 158, r2 = major ? 145 : 151;
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", 180 + r1 * Math.cos(angle));
+    line.setAttribute("y1", 180 + r1 * Math.sin(angle));
+    line.setAttribute("x2", 180 + r2 * Math.cos(angle));
+    line.setAttribute("y2", 180 + r2 * Math.sin(angle));
+    if (major) line.setAttribute("class", "major");
+    ticksEl.appendChild(line);
+  }
+
+  // ---- 5. 把当前状态画到屏幕上 ----
+  function render() {
+    const m = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const s = String(remaining % 60).padStart(2, "0");
+    timeEl.textContent = `${m}:${s}`;
+    statusEl.textContent = statusText;
+    startBtn.textContent = running ? "暂停" : (remaining < total ? "继续" : "开始");
+
+    const fraction = 1 - remaining / total;  // 已经走过的比例 0~1
+    ringFill.style.strokeDasharray = String(CIRC);
+    ringFill.style.strokeDashoffset = String(CIRC * (1 - fraction));
+    ringFill.style.opacity = fraction > 0 ? "1" : "0";
+
+    const angle = ((-90 + fraction * 360) * Math.PI) / 180;
+    token.setAttribute("transform", `translate(${180 + R * Math.cos(angle)} ${180 + R * Math.sin(angle)})`);
+
+    document.title = running ? `${m}:${s} ${MODES[mode].name} | 番茄钟` : "番茄钟";
+  }
+
+  // ---- 6. 计时 ----
+  function tick() {
+    remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    render();
+    if (remaining === 0) finish();
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    endAt = Date.now() + remaining * 1000;
+    ticker = setInterval(tick, 250);
+    statusText = mode === "focus" ? "专注中" : "休息中";
+    render();
+  }
+
+  function pause() {
+    if (!running) return;
+    clearInterval(ticker);
+    ticker = null;
+    running = false;
+    remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    statusText = "已暂停";
+    render();
+  }
+
+  function toggle() { running ? pause() : start(); }
+
+  function reset() {
+    clearInterval(ticker);
+    ticker = null;
+    running = false;
+    remaining = total;
+    statusText = "准备好了就开始";
+    render();
+  }
+
+  // ---- 7. 切换模式 ----
+  function switchTo(next) {
+    clearInterval(ticker);
+    ticker = null;
+    running = false;
+    mode = next;
+    total = MODES[next].minutes * 60;
+    remaining = total;
+    statusText = "准备好了就开始";
+    modeBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.mode === next));
+    render();
+  }
+
+  // ---- 8. 一轮结束 ----
+  function finish() {
+    clearInterval(ticker);
+    ticker = null;
+    running = false;
+    playDing();
+
+    if (mode === "focus") {
+      completed += 1;
+      updateHarvest();
+      const restMode = completed % 4 === 0 ? "long" : "short";  // 每 4 颗番茄,长休一次
+      switchTo(restMode);
+      statusText = "番茄完成!休息一下吧";
+    } else {
+      switchTo("focus");
+      statusText = "休息结束,开始下一个番茄";
+    }
+    render();
+  }
+
+  function updateHarvest() {
+    harvestText.textContent = `这次学习已收获 ${completed} 颗番茄`;
+    dotsEl.innerHTML = "";
+    for (let i = 0; i < Math.min(completed, 8); i++) {
+      const d = document.createElement("span");
+      d.className = "dot";
+      dotsEl.appendChild(d);
+    }
+  }
+
+  // ---- 9. 提示音(用浏览器自带的 Web Audio,不需要音频文件) ----
+  let audioCtx = null;
+  function playDing() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.22].forEach((delay) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        const t = audioCtx.currentTime + delay;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    } catch (err) {
+      // 没有声音也不影响计时
+    }
+  }
+
+  // ---- 10. 把按钮和键盘接上 ----
+  startBtn.addEventListener("click", toggle);
+  resetBtn.addEventListener("click", reset);
+  skipBtn.addEventListener("click", () => switchTo(mode === "focus" ? "short" : "focus"));
+
+  modeBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.mode === mode) return;
+      switchTo(btn.dataset.mode);
+    });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && e.target.tagName !== "BUTTON") {
+      e.preventDefault();
+      toggle();
+    }
+  });
+
+  // 一打开页面先画一遍
+  render();
+</script>
+</body>
+</html>
